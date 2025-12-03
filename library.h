@@ -36,6 +36,7 @@ private:
     std::string title;
     std::string author;
     bool isAvailable;
+    int loanDays; // days allowed for current borrow (0 if not borrowed)
 
 public:
     Book();
@@ -46,9 +47,11 @@ public:
     std::string getTitle() const;
     std::string getAuthor() const;
     bool available() const;
+    int getLoanDays() const;
 
     // setters
     void setAvailable(bool b);
+    void setLoanDays(int days);
 
     // JSON
     friend void to_json(json& j, const Book& b);
@@ -127,7 +130,11 @@ private:
     std::string membersFilePath;
 
     int nextBookId;
-    int nextMemberId;
+
+    int nextMemberId;     // generic (not much used now)
+    int nextStudentId;    // e.g. start from 2000
+    int nextTeacherId;    // e.g. start from 3000
+    int nextAdminId;      // e.g. start from 1000
 
     bool isAdmin(int memberId) const;
 
@@ -147,6 +154,7 @@ public:
     // Member operations
     bool addMember(const std::string& name, MemberType type, int adminId);
     void listMembers() const;
+    bool changeMemberStatus(int memberId, MemberStatus newStatus, int adminId);  // 🔹 NEW
 
     // helpers
     Book* findBook(int id);
