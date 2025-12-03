@@ -156,12 +156,25 @@ public:
     void listBooks() const;
     bool borrowBook(int bookId, int memberId);
     bool returnBook(int bookId, int memberId);
+    
+    // ---- Search Functions ----
+    std::vector<Book*> searchBooksByTitle(const std::string& title);
+    std::vector<Book*> searchBooksByAuthor(const std::string& author);
+    Book* searchBookById(int id);
+
+    // ---- Book Suggestions (fuzzy search) ----
+    std::vector<Book*> suggestBooks(const std::string& query);
 
     // Member operations
     bool addMember(const std::string& name, MemberType type, int adminId);
     void listMembers() const;
     bool changeMemberStatus(int memberId, MemberStatus newStatus, int adminId);
     bool renewBook(int bookId, int memberId);   // 🔹 NEW
+
+    // ---- Member Search ----
+    std::vector<Member*> searchMembersByName(const std::string& name);
+    Member* searchMemberById(int id);
+    std::vector<Member*> filterMembersByType(MemberType type);
 
     // helpers
     Book* findBook(int id);

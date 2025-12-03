@@ -1,6 +1,7 @@
 #include <iostream>
 #include "library.h"
 
+// Helper Functions for User Input
 MemberType chooseMemberType() {
     int choice;
     std::cout << "Choose member type:\n";
@@ -38,6 +39,7 @@ MemberStatus chooseMemberStatus() {
     }
 }
 
+// Helper Functions  for Displaying Information
 void showBorrowedBooksForMember(Library& lib, int memberId) {
     Member* m = lib.findMember(memberId);
     if (!m) {
@@ -70,6 +72,46 @@ void showBorrowedBooksForMember(Library& lib, int memberId) {
     }
 }
 
+void printBookList(const std::vector<Book*>& results) {
+    if (results.empty()) {
+        std::cout << "No books found.\n";
+        return;
+    }
+
+    for (auto* b : results) {
+        std::cout << "ID: " << b->getId()
+                  << " | Title: " << b->getTitle()
+                  << " | Author: " << b->getAuthor()
+                  << " | " << (b->available() ? "Available" : "Borrowed");
+        if (!b->available()) {
+            std::cout << " | Due: " << b->getDueDate();
+        }
+        std::cout << "\n";
+    }
+}
+
+void printMemberList(const std::vector<Member*>& results) {
+    if (results.empty()) {
+        std::cout << "No members found.\n";
+        return;
+    }
+
+    for (auto* m : results) {
+        std::cout << "ID: " << m->getId()
+                  << " | Name: " << m->getName()
+                  << " | Type: " << memberTypeToString(m->getType())
+                  << " | Status: " << statusToString(m->getStatus())
+                  << " | Borrowed: ";
+
+        const auto& bor = m->getBorrowedBooks();
+        if (bor.empty()) std::cout << "None";
+        else {
+            for (int id : bor) std::cout << id << " ";
+        }
+        std::cout << "\n";
+    }
+}
+
 int main() {
     Library lib("books.json", "members.json");
     lib.load();
@@ -83,7 +125,9 @@ int main() {
         std::cout << "5. Borrow Book\n";
         std::cout << "6. Return Book\n";
         std::cout << "7. Change Member Status (Admin only)\n";
-        std::cout << "8. Renew Book\n";              // 🔹 NEW
+        std::cout << "8. Renew Book\n";
+        std::cout << "9. Search Books\n";             // 🔹 NEW
+        std::cout << "10. Search Members\n";          // 🔹 NEW
         std::cout << "0. Exit\n";
         std::cout << "Choose: ";
 
@@ -231,6 +275,131 @@ int main() {
                 lib.renewBook(bookId, memberId);
                 break;
             }
+
+            case 9: {
+                std::cout << "\n===== Search Books =====\n";
+                std::cout << "1. Search by Title\n";
+                std::cout << "2. Search by Author\n";
+                std::cout << "3. Search by Book ID\n";
+                std::cout << "> ";
+
+                int s;
+                std::cin >> s;
+
+                if (s == 1) {
+                    std::cout << "Enter title keyword: ";
+                    std::string key;
+                    std::cin.ignore();
+                    std::getline(std::cin, key);
+
+                    auto results = lib.searchBooksByTitle(key);
+                    if (results.empty()) {
+                        std::cout << "No books found with that title.\n";
+
+                        auto suggestions = lib.suggestBooks(key);
+                        if (!suggestions.empty()) {
+                            std::cout << "Did you mean:\n";
+                            printBookList(suggestions);
+                        }
+                    } else {
+                        printBookList(results);
+                    }
+
+                }
+                else if (s == 2) {
+                    std::cout << "Enter author keyword: ";
+                    std::string key;
+                    std::cin.ignore();
+                    std::getline(std::cin, key);
+
+                    auto results = lib.searchBooksByAuthor(key);
+                    if (results.empty()) {
+                        std::cout << "No books found for that author.\n";
+
+                        auto suggestions = lib.suggestBooks(key);
+                        if (!suggestions.empty()) {
+                            std::cout << "Did you mean:\n";
+                            printBookList(suggestions);
+                        }
+                    } else {
+                        printBookList(results);
+                    }
+
+                }
+                else if (s == 3) {
+                    std::cout << "Enter book ID: ";
+                    int id;
+                    std::cin >> id;
+
+                    Book* b = lib.searchBookById(id);
+                    if (!b) {
+                        std::cout << "Book not found.\n";
+                    } else {
+                        printBookList({b});
+                    }
+                }
+                else {
+                    std::cout << "Invalid choice.\n";
+                }
+
+                break;
+            }
+
+            case 10: {
+                std::cout << "\n===== Search Members =====\n";
+                std::cout << "1. Search by Name\n";
+                std::cout << "2. Search by Member ID\n";
+                std::cout << "3. Filter by Member Type\n";
+                std::cout << "> ";
+
+                int s;
+                std::cin >> s;
+
+                if (s == 1) {
+                    std::cout << "Enter name keyword: ";
+                    std::string key;
+                    std::cin.ignore();
+                    std::getline(std::cin, key);
+
+                    auto results = lib.searchMembersByName(key);
+                    printMemberList(results);
+                }
+                else if (s == 2) {
+                    std::cout << "Enter Member ID: ";
+                    int id;
+                    std::cin >> id;
+
+                    Member* m = lib.searchMemberById(id);
+                    if (!m) {
+                        std::cout << "Member not found.\n";
+                    } else {
+                        printMemberList({m});
+                    }
+                }
+                else if (s == 3) {
+                    std::cout << "Choose type:\n";
+                    std::cout << "1. Student\n";
+                    std::cout << "2. Teacher\n";
+                    std::cout << "3. Admin\n";
+                    std::cout << "> ";
+
+                    int t;
+                    std::cin >> t;
+
+                    MemberType type = MemberType::Student;
+                    if (t == 2) type = MemberType::Teacher;
+                    if (t == 3) type = MemberType::Admin;
+
+                    auto results = lib.filterMembersByType(type);
+                    printMemberList(results);
+                }
+                else {
+                    std::cout << "Invalid choice.\n";
+                }
+
+                break;
+            }
+
 
             default:
                 std::cout << "Invalid choice.\n";

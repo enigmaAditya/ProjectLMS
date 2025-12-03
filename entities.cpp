@@ -459,6 +459,98 @@ void Library::listBooks() const {
         std::cout << "\n";
     }
 }
+static int levenshtein(const std::string& a, const std::string& b) {
+    const size_t n = a.size();
+    const size_t m = b.size();
+    if (n == 0) return static_cast<int>(m);
+    if (m == 0) return static_cast<int>(n);
+
+    std::vector<int> prev(m + 1), curr(m + 1);
+
+    for (size_t j = 0; j <= m; ++j) {
+        prev[j] = static_cast<int>(j);
+    }
+
+    for (size_t i = 0; i < n; ++i) {
+        curr[0] = static_cast<int>(i + 1);
+        for (size_t j = 0; j < m; ++j) {
+            int cost = (a[i] == b[j]) ? 0 : 1;
+            curr[j + 1] = std::min({
+                curr[j] + 1,        // insertion
+                prev[j + 1] + 1,    // deletion
+                prev[j] + cost      // substitution
+            });
+        }
+        prev.swap(curr);
+    }
+    return prev[m];
+}
+
+static std::string toLower(const std::string& s) {
+    std::string temp = s;
+    std::transform(temp.begin(), temp.end(), temp.begin(), ::tolower);
+    return temp;
+}
+
+std::vector<Book*> Library::searchBooksByTitle(const std::string& title) {
+    std::vector<Book*> results;
+    std::string key = toLower(title);
+
+    for (auto& b : books) {
+        if (toLower(b.getTitle()).find(key) != std::string::npos) {
+            results.push_back(&b);
+        }
+    }
+    return results;
+}
+
+std::vector<Book*> Library::searchBooksByAuthor(const std::string& author) {
+    std::vector<Book*> results;
+    std::string key = toLower(author);
+
+    for (auto& b : books) {
+        if (toLower(b.getAuthor()).find(key) != std::string::npos) {
+            results.push_back(&b);
+        }
+    }
+    return results;
+}
+
+Book* Library::searchBookById(int id) {
+    return findBook(id);
+}
+
+std::vector<Book*> Library::suggestBooks(const std::string& query) {
+    std::vector<std::pair<int, Book*>> scored;
+    std::string key = toLower(query);
+
+    for (auto& b : books) {
+        std::string t = toLower(b.getTitle());
+        std::string a = toLower(b.getAuthor());
+
+        int distTitle  = levenshtein(key, t);
+        int distAuthor = levenshtein(key, a);
+        int best = std::min(distTitle, distAuthor);
+
+        scored.push_back({ best, &b });
+    }
+
+    // sort by distance (smaller = more similar)
+    std::sort(scored.begin(), scored.end(),
+              [](const auto& p1, const auto& p2) {
+                  return p1.first < p2.first;
+              });
+
+    std::vector<Book*> suggestions;
+    // pick top few with reasonable distance
+    for (const auto& p : scored) {
+        if (p.first > 5) break; // threshold, tweakable
+        suggestions.push_back(p.second);
+        if (suggestions.size() == 3) break; // top 3
+    }
+
+    return suggestions;
+}
 
 Book* Library::findBook(int id) {
     for (auto& b : books) {
@@ -698,4 +790,30 @@ void Library::listMembers() const {
         }
         std::cout << "\n";
     }
+}
+
+std::vector<Member*> Library::searchMembersByName(const std::string& name) {
+    std::vector<Member*> results;
+    std::string key = toLower(name);
+
+    for (auto& m : members) {
+        if (toLower(m->getName()).find(key) != std::string::npos) {
+            results.push_back(m.get());
+        }
+    }
+    return results;
+}
+
+Member* Library::searchMemberById(int id) {
+    return findMember(id);
+}
+
+std::vector<Member*> Library::filterMembersByType(MemberType type) {
+    std::vector<Member*> results;
+    for (auto& m : members) {
+        if (m->getType() == type) {
+            results.push_back(m.get());
+        }
+    }
+    return results;
 }
