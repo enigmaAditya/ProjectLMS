@@ -3,6 +3,10 @@
 #include <fstream>
 #include <iostream>
 #include <algorithm>
+#include <chrono>
+#include<ctime>
+#include<sstream>
+#include <iomanip>
 
 // ---------------- CONFIG CONSTANTS ----------------
 
@@ -33,6 +37,67 @@ static int getBorrowDays(MemberType t) {
         case MemberType::Admin:   return DAYS_ADMIN;
     }
     return DAYS_STUDENT;
+}
+
+// ---- Date helpers (YYYY-MM-DD) ----
+static std::string formatDate(std::chrono::system_clock::time_point tp) {
+    using namespace std;
+
+    std::time_t tt = std::chrono::system_clock::to_time_t(tp);
+    std::tm local{};
+
+    // Cross-platform way
+#if defined(_MSC_VER)
+    localtime_s(&local, &tt);        // MSVC
+#else
+    local = *std::localtime(&tt);    // GCC/MinGW etc.
+#endif
+
+    std::ostringstream oss;
+    oss << std::put_time(&local, "%Y-%m-%d");
+    return oss.str();
+}
+
+static std::string todayDate() {
+    return formatDate(std::chrono::system_clock::now());
+}
+
+static std::string dateAfterDays(int d) {
+    // GCC 6.3 doesn't have std::chrono::days, so we use hours
+    auto tp = std::chrono::system_clock::now() + std::chrono::hours(24*d);
+    return formatDate(tp);
+}
+
+// Return number of days from today until the given date (YYYY-MM-DD).
+// >0  => days left
+//  0  => due today
+// <0  => overdue by -value days
+static int daysUntil(const std::string& dueDateStr) {
+    if (dueDateStr.empty()) return 0;
+
+    // Parse due date
+    std::tm tmDue{};
+    std::istringstream issDue(dueDateStr);
+    issDue >> std::get_time(&tmDue, "%Y-%m-%d");
+    if (!issDue) {
+        return 0; // parsing failed, safe fallback
+    }
+
+    // Parse today's date (string form) so that we compare pure dates only
+    std::string todayStr = todayDate();
+    std::tm tmToday{};
+    std::istringstream issToday(todayStr);
+    issToday >> std::get_time(&tmToday, "%Y-%m-%d");
+    if (!issToday) {
+        return 0;
+    }
+
+    std::time_t dueT    = std::mktime(&tmDue);
+    std::time_t todayT  = std::mktime(&tmToday);
+
+    double diffSec = std::difftime(dueT, todayT);
+    int days = static_cast<int>(diffSec / (60 * 60 * 24));
+    return days;
 }
 
 // ---------------- ENUM HELPERS ----------------
@@ -71,19 +136,26 @@ MemberStatus statusFromString(const std::string& s) {
 
 // ---------------- BOOK IMPLEMENTATION ----------------
 
-Book::Book() : id(0), title(""), author(""), isAvailable(true), loanDays(0) {}
+Book::Book() 
+    : id(0), title(""), author(""), isAvailable(true),
+      loanDays(0), borrowDate(""), dueDate("") {}
 
 Book::Book(int _id, const std::string& _title, const std::string& _author)
-    : id(_id), title(_title), author(_author), isAvailable(true), loanDays(0) {}
+    : id(_id), title(_title), author(_author),
+      isAvailable(true), loanDays(0), borrowDate(""), dueDate("") {}
 
 int Book::getId() const { return id; }
 std::string Book::getTitle() const { return title; }
 std::string Book::getAuthor() const { return author; }
 bool Book::available() const { return isAvailable; }
 int Book::getLoanDays() const { return loanDays; }
+std::string Book::getBorrowDate() const { return borrowDate; }
+std::string Book::getDueDate() const { return dueDate; }
 
 void Book::setAvailable(bool b) { isAvailable = b; }
 void Book::setLoanDays(int days) { loanDays = days; }
+void Book::setBorrowDate(const std::string& d) { borrowDate = d; }
+void Book::setDueDate(const std::string& d) { dueDate = d; }
 
 void to_json(json& j, const Book& b) {
     j = json{
@@ -91,7 +163,9 @@ void to_json(json& j, const Book& b) {
         {"title", b.title},
         {"author", b.author},
         {"isAvailable", b.isAvailable},
-        {"loanDays", b.loanDays}
+        {"loanDays", b.loanDays},
+        {"borrowDate", b.borrowDate},
+        {"dueDate", b.dueDate}
     };
 }
 
@@ -100,10 +174,23 @@ void from_json(const json& j, Book& b) {
     j.at("title").get_to(b.title);
     j.at("author").get_to(b.author);
     j.at("isAvailable").get_to(b.isAvailable);
+
     if (j.contains("loanDays")) {
         j.at("loanDays").get_to(b.loanDays);
     } else {
         b.loanDays = 0;
+    }
+
+    if (j.contains("borrowDate")) {
+        j.at("borrowDate").get_to(b.borrowDate);
+    } else {
+        b.borrowDate = "";
+    }
+
+    if (j.contains("dueDate")) {
+        j.at("dueDate").get_to(b.dueDate);
+    } else {
+        b.dueDate = "";
     }
 }
 
@@ -350,9 +437,24 @@ void Library::listBooks() const {
         std::cout << "ID: " << b.getId()
                   << " | Title: " << b.getTitle()
                   << " | Author: " << b.getAuthor()
-                  << " | " << (b.available() ? "Available" : "Borrowed");
-        if (!b.available()) {
-            std::cout << " | Loan days: " << b.getLoanDays();
+                  << " | ";
+
+        if (b.available()) {
+            std::cout << "Available";
+        } else {
+            std::cout << "Borrowed"
+                      << " | Loan days: " << b.getLoanDays()
+                      << " | Borrowed on: " << b.getBorrowDate()
+                      << " | Due: " << b.getDueDate();
+
+            int daysLeft = daysUntil(b.getDueDate());
+            if (daysLeft > 0) {
+                std::cout << " (" << daysLeft << " days left)";
+            } else if (daysLeft == 0) {
+                std::cout << " (due today)";
+            } else { // overdue
+                std::cout << " (OVERDUE by " << -daysLeft << " days)";
+            }
         }
         std::cout << "\n";
     }
@@ -391,7 +493,28 @@ bool Library::borrowBook(int bookId, int memberId) {
         return false;
     }
 
-    // 🔹 Already borrowed this same book?
+    // 🔹 Overdue check: member ke paas koi overdue book hai?
+    bool hasOverdue = false;
+    for (int borrowedId : m->getBorrowedBooks()) {
+        Book* bb = findBook(borrowedId);
+        if (!bb) continue;
+
+        // sirf borrowed hi consider karo
+        if (!bb->available()) {
+            int left = daysUntil(bb->getDueDate());
+            if (left < 0) {
+                hasOverdue = true;
+                break;
+            }
+        }
+    }
+    if (hasOverdue) {
+        std::cout << "This member has overdue books. "
+                  << "Return overdue books before borrowing new ones.\n";
+        return false;
+    }
+
+    // 🔹 Already has this same book?
     const auto& bor = m->getBorrowedBooks();
     if (std::find(bor.begin(), bor.end(), bookId) != bor.end()) {
         std::cout << "This member has already borrowed this book.\n";
@@ -415,6 +538,8 @@ bool Library::borrowBook(int bookId, int memberId) {
     int days = getBorrowDays(m->getType());
     b->setAvailable(false);
     b->setLoanDays(days);
+    b->setBorrowDate(todayDate());
+    b->setDueDate(dateAfterDays(days));
     m->borrowBook(bookId);
 
     std::cout << "Book borrowed successfully for up to "
@@ -444,8 +569,58 @@ bool Library::returnBook(int bookId, int memberId) {
     m->returnBook(bookId);
     b->setAvailable(true);
     b->setLoanDays(0);
+    b->setBorrowDate("");
+    b->setDueDate("");
 
     std::cout << "Book returned successfully.\n";
+    return true;
+}
+
+bool Library::renewBook(int bookId, int memberId) {
+    Book* b = findBook(bookId);
+    Member* m = findMember(memberId);
+
+    if (!b) {
+        std::cout << "Book not found.\n";
+        return false;
+    }
+    if (!m) {
+        std::cout << "Member not found.\n";
+        return false;
+    }
+
+    if (m->getStatus() != MemberStatus::Active) {
+        std::cout << "This member is not allowed to renew books (status: "
+                  << statusToString(m->getStatus()) << ").\n";
+        return false;
+    }
+
+    if (b->available()) {
+        std::cout << "This book is not currently borrowed, so it cannot be renewed.\n";
+        return false;
+    }
+
+    // Did this member actually borrow this book?
+    const auto& bor = m->getBorrowedBooks();
+    if (std::find(bor.begin(), bor.end(), bookId) == bor.end()) {
+        std::cout << "This member has not borrowed this book, so cannot renew it.\n";
+        return false;
+    }
+
+    // Overdue books cannot be renewed
+    int left = daysUntil(b->getDueDate());
+    if (left < 0) {
+        std::cout << "This book is already overdue by " << -left
+                  << " days. Please return it instead of renewing.\n";
+        return false;
+    }
+
+    // Extend due date by the member's normal loan period from TODAY
+    int extraDays = getBorrowDays(m->getType());
+    b->setDueDate(dateAfterDays(extraDays));
+
+    std::cout << "Book renewed successfully. New due date: "
+              << b->getDueDate() << " (" << extraDays << " more days).\n";
     return true;
 }
 

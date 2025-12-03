@@ -38,6 +38,38 @@ MemberStatus chooseMemberStatus() {
     }
 }
 
+void showBorrowedBooksForMember(Library& lib, int memberId) {
+    Member* m = lib.findMember(memberId);
+    if (!m) {
+        std::cout << "Member not found.\n";
+        return;
+    }
+
+    const auto& bor = m->getBorrowedBooks();
+    if (bor.empty()) {
+        std::cout << "This member has not borrowed any books.\n";
+        return;
+    }
+
+    std::cout << "Books borrowed by member ID " << memberId
+              << " (" << m->getName() << "):\n";
+
+    for (int bookId : bor) {
+        Book* b = lib.findBook(bookId);
+        if (!b) continue;
+
+        std::cout << "  ID: " << b->getId()
+                  << " | Title: " << b->getTitle()
+                  << " | Author: " << b->getAuthor();
+
+        if (!b->available()) {
+            std::cout << " | Due: " << b->getDueDate();
+        }
+
+        std::cout << "\n";
+    }
+}
+
 int main() {
     Library lib("books.json", "members.json");
     lib.load();
@@ -51,6 +83,7 @@ int main() {
         std::cout << "5. Borrow Book\n";
         std::cout << "6. Return Book\n";
         std::cout << "7. Change Member Status (Admin only)\n";
+        std::cout << "8. Renew Book\n";              // 🔹 NEW
         std::cout << "0. Exit\n";
         std::cout << "Choose: ";
 
@@ -127,13 +160,31 @@ int main() {
                 break;
             }
 
+            case 6: {   // Return Book (member-first flow)
 
-            case 6: {   // Return Book
-                int bookId, memberId;
-                std::cout << "Enter book ID to return: ";
-                std::cin >> bookId;
+                int memberId;
                 std::cout << "Enter member ID: ";
                 std::cin >> memberId;
+
+                Member* m = lib.findMember(memberId);
+                if (!m) {
+                    std::cout << "Member not found.\n";
+                    break;
+                }
+
+                const auto& bor = m->getBorrowedBooks();
+                if (bor.empty()) {
+                    std::cout << "This member has not borrowed any books.\n";
+                    break;
+                }
+
+                // Show all books this member has
+                showBorrowedBooksForMember(lib, memberId);
+
+                int bookId;
+                std::cout << "Enter book ID to return from the above list: ";
+                std::cin >> bookId;
+
                 lib.returnBook(bookId, memberId);
                 break;
             }
@@ -149,6 +200,35 @@ int main() {
 
                 MemberStatus newStatus = chooseMemberStatus();
                 lib.changeMemberStatus(memberId, newStatus, adminId);
+                break;
+            }
+
+            case 8: {   // Renew Book (member-first flow)
+
+                int memberId;
+                std::cout << "Enter member ID: ";
+                std::cin >> memberId;
+
+                Member* m = lib.findMember(memberId);
+                if (!m) {
+                    std::cout << "Member not found.\n";
+                    break;
+                }
+
+                const auto& bor = m->getBorrowedBooks();
+                if (bor.empty()) {
+                    std::cout << "This member has not borrowed any books.\n";
+                    break;
+                }
+
+                // Show all books this member has
+                showBorrowedBooksForMember(lib, memberId);
+
+                int bookId;
+                std::cout << "Enter book ID to renew from the above list: ";
+                std::cin >> bookId;
+
+                lib.renewBook(bookId, memberId);
                 break;
             }
 

@@ -36,7 +36,9 @@ private:
     std::string title;
     std::string author;
     bool isAvailable;
-    int loanDays; // days allowed for current borrow (0 if not borrowed)
+    int loanDays;          // days allowed for current borrow (0 if not borrowed)
+    std::string borrowDate; // YYYY-MM-DD, empty if not borrowed
+    std::string dueDate;    // YYYY-MM-DD, empty if not borrowed
 
 public:
     Book();
@@ -48,10 +50,14 @@ public:
     std::string getAuthor() const;
     bool available() const;
     int getLoanDays() const;
+    std::string getBorrowDate() const;
+    std::string getDueDate() const;
 
     // setters
     void setAvailable(bool b);
     void setLoanDays(int days);
+    void setBorrowDate(const std::string& d);
+    void setDueDate(const std::string& d);
 
     // JSON
     friend void to_json(json& j, const Book& b);
@@ -154,7 +160,8 @@ public:
     // Member operations
     bool addMember(const std::string& name, MemberType type, int adminId);
     void listMembers() const;
-    bool changeMemberStatus(int memberId, MemberStatus newStatus, int adminId);  // 🔹 NEW
+    bool changeMemberStatus(int memberId, MemberStatus newStatus, int adminId);
+    bool renewBook(int bookId, int memberId);   // 🔹 NEW
 
     // helpers
     Book* findBook(int id);
