@@ -4,9 +4,11 @@
 #include <iostream>
 #include <algorithm>
 #include <chrono>
-#include<ctime>
-#include<sstream>
+#include <ctime>
+#include <sstream>
 #include <iomanip>
+#include <cctype>
+#include <vector>
 
 // ---------------- CONFIG CONSTANTS ----------------
 
@@ -20,7 +22,15 @@ static constexpr int DAYS_STUDENT = 7;
 static constexpr int DAYS_TEACHER = 14;
 static constexpr int DAYS_ADMIN   = 30;
 
-// Helper functions
+// ---- Helper: lowercase ----
+static std::string toLower(const std::string& s) {
+    std::string temp = s;
+    std::transform(temp.begin(), temp.end(), temp.begin(),
+                   [](unsigned char c){ return std::tolower(c); });
+    return temp;
+}
+
+// Helper functions (limits / days)
 static int getBorrowLimit(MemberType t) {
     switch (t) {
         case MemberType::Student: return MAX_STUDENT_BOOKS;
@@ -46,7 +56,6 @@ static std::string formatDate(std::chrono::system_clock::time_point tp) {
     std::time_t tt = std::chrono::system_clock::to_time_t(tp);
     std::tm local{};
 
-    // Cross-platform way
 #if defined(_MSC_VER)
     localtime_s(&local, &tt);        // MSVC
 #else
@@ -63,8 +72,7 @@ static std::string todayDate() {
 }
 
 static std::string dateAfterDays(int d) {
-    // GCC 6.3 doesn't have std::chrono::days, so we use hours
-    auto tp = std::chrono::system_clock::now() + std::chrono::hours(24*d);
+    auto tp = std::chrono::system_clock::now() + std::chrono::hours(24 * d);
     return formatDate(tp);
 }
 
@@ -75,15 +83,13 @@ static std::string dateAfterDays(int d) {
 static int daysUntil(const std::string& dueDateStr) {
     if (dueDateStr.empty()) return 0;
 
-    // Parse due date
     std::tm tmDue{};
     std::istringstream issDue(dueDateStr);
     issDue >> std::get_time(&tmDue, "%Y-%m-%d");
     if (!issDue) {
-        return 0; // parsing failed, safe fallback
+        return 0;
     }
 
-    // Parse today's date (string form) so that we compare pure dates only
     std::string todayStr = todayDate();
     std::tm tmToday{};
     std::istringstream issToday(todayStr);
@@ -92,8 +98,8 @@ static int daysUntil(const std::string& dueDateStr) {
         return 0;
     }
 
-    std::time_t dueT    = std::mktime(&tmDue);
-    std::time_t todayT  = std::mktime(&tmToday);
+    std::time_t dueT   = std::mktime(&tmDue);
+    std::time_t todayT = std::mktime(&tmToday);
 
     double diffSec = std::difftime(dueT, todayT);
     int days = static_cast<int>(diffSec / (60 * 60 * 24));
@@ -134,15 +140,45 @@ MemberStatus statusFromString(const std::string& s) {
     return MemberStatus::Active;
 }
 
+std::string categoryToString(BookCategory c) {
+    switch (c) {
+        case BookCategory::Programming: return "Programming";
+        case BookCategory::DSA:         return "DSA";
+        case BookCategory::Science:     return "Science";
+        case BookCategory::Fiction:     return "Fiction";
+        case BookCategory::NonFiction:  return "NonFiction";
+        case BookCategory::History:     return "History";
+        case BookCategory::Other:       return "Other";
+    }
+    return "Other";
+}
+
+BookCategory categoryFromString(const std::string& s) {
+    std::string t = toLower(s);
+    if (t == "programming")        return BookCategory::Programming;
+    if (t == "dsa")                return BookCategory::DSA;
+    if (t == "science")            return BookCategory::Science;
+    if (t == "fiction")            return BookCategory::Fiction;
+    if (t == "nonfiction" || t == "non-fiction")
+        return BookCategory::NonFiction;
+    if (t == "history")            return BookCategory::History;
+    return BookCategory::Other;
+}
+
+
 // ---------------- BOOK IMPLEMENTATION ----------------
 
-Book::Book() 
+Book::Book()
     : id(0), title(""), author(""), isAvailable(true),
-      loanDays(0), borrowDate(""), dueDate("") {}
+      loanDays(0), borrowDate(""), dueDate(""),
+      category(BookCategory::Other) {}
 
 Book::Book(int _id, const std::string& _title, const std::string& _author)
     : id(_id), title(_title), author(_author),
-      isAvailable(true), loanDays(0), borrowDate(""), dueDate("") {}
+      isAvailable(true), loanDays(0),
+      borrowDate(""), dueDate(""),
+      category(BookCategory::Other) {}
+
 
 int Book::getId() const { return id; }
 std::string Book::getTitle() const { return title; }
@@ -151,11 +187,13 @@ bool Book::available() const { return isAvailable; }
 int Book::getLoanDays() const { return loanDays; }
 std::string Book::getBorrowDate() const { return borrowDate; }
 std::string Book::getDueDate() const { return dueDate; }
+BookCategory Book::getCategory() const { return category; }
 
 void Book::setAvailable(bool b) { isAvailable = b; }
 void Book::setLoanDays(int days) { loanDays = days; }
 void Book::setBorrowDate(const std::string& d) { borrowDate = d; }
 void Book::setDueDate(const std::string& d) { dueDate = d; }
+void Book::setCategory(BookCategory c) { category = c; }
 
 void to_json(json& j, const Book& b) {
     j = json{
@@ -165,7 +203,8 @@ void to_json(json& j, const Book& b) {
         {"isAvailable", b.isAvailable},
         {"loanDays", b.loanDays},
         {"borrowDate", b.borrowDate},
-        {"dueDate", b.dueDate}
+        {"dueDate", b.dueDate},
+        {"category", categoryToString(b.category)}
     };
 }
 
@@ -191,6 +230,14 @@ void from_json(const json& j, Book& b) {
         j.at("dueDate").get_to(b.dueDate);
     } else {
         b.dueDate = "";
+    }
+
+    if (j.contains("category")) {
+        std::string catStr;
+        j.at("category").get_to(catStr);
+        b.category = categoryFromString(catStr);
+    } else {
+        b.category = BookCategory::Other;
     }
 }
 
@@ -301,9 +348,11 @@ MemberType Admin::getType() const {
 // ---------------- LIBRARY IMPLEMENTATION ----------------
 
 Library::Library(const std::string& booksFile,
-                 const std::string& membersFile)
+                 const std::string& membersFile,
+                 const std::string& configFile)
     : booksFilePath(booksFile),
       membersFilePath(membersFile),
+      configFilePath(configFile),
       nextBookId(1),
       nextMemberId(1),
       nextStudentId(2000),
@@ -312,59 +361,100 @@ Library::Library(const std::string& booksFile,
 
 // Load from JSON files
 void Library::load() {
-    // --------- Load books ----------
+    // 1. Load Config if exists
     {
-        std::ifstream in(booksFilePath);
+        std::ifstream in(configFilePath);
         if (in) {
             json j;
             in >> j;
-            books = j.get<std::vector<Book>>();
-            for (const auto& b : books) {
-                nextBookId = std::max(nextBookId, b.getId() + 1);
+            if (j.contains("nextBookId")) j.at("nextBookId").get_to(nextBookId);
+            if (j.contains("nextMemberId")) j.at("nextMemberId").get_to(nextMemberId);
+            if (j.contains("nextStudentId")) j.at("nextStudentId").get_to(nextStudentId);
+            if (j.contains("nextTeacherId")) j.at("nextTeacherId").get_to(nextTeacherId);
+            if (j.contains("nextAdminId")) j.at("nextAdminId").get_to(nextAdminId);
+        }
+    }
+
+    // 2. Load Books (graceful)
+    {
+        std::ifstream in(booksFilePath);
+        if (!in) {
+            // Create empty file if not exists
+            std::ofstream out(booksFilePath);
+            out << "[]";
+            out.close();
+            books = {};
+        } else {
+            json j;
+            try {
+                in >> j;
+                books = j.get<std::vector<Book>>();
+                // Sync nextBookId if file has higher IDs (safety check)
+                for (const auto& b : books) {
+                    nextBookId = std::max(nextBookId, b.getId() + 1);
+                }
+            } catch (...) {
+                std::cerr << "Warning: Failed to parse books.json. Starting with empty library.\n";
+                books = {};
             }
         }
     }
 
-    // --------- Load members ----------
+    // 3. Load Members (graceful)
     {
         std::ifstream in(membersFilePath);
+         if (!in) {
+            // Create empty file if not exists
+            std::ofstream out(membersFilePath);
+            out << "[]";
+            out.close();
+        } 
+        
+        // Re-open in read mode
+        std::ifstream in2(membersFilePath);
         members.clear();
-
         bool hasAdmin = false;
+        
+        // We track max found IDs to ensure we don't overlap even if config was lost
         int maxStudentId = nextStudentId;
         int maxTeacherId = nextTeacherId;
         int maxAdminId   = nextAdminId;
+        int maxMemId     = nextMemberId;
 
-        if (in) {
+        if (in2) {
             json j;
-            in >> j;
+            try {
+                in2 >> j;
+                if (j.is_array()) {
+                    for (const auto& item : j) {
+                        auto ptr = Member::fromJson(item);
+                        if (ptr) {
+                            MemberType t = ptr->getType();
+                            int id = ptr->getId();
 
-            if (j.is_array()) {
-                for (const auto& item : j) {
-                    auto ptr = Member::fromJson(item);
-                    if (ptr) {
-                        MemberType t = ptr->getType();
-                        int id = ptr->getId();
-
-                        if (t == MemberType::Admin) {
-                            hasAdmin = true;
-                            maxAdminId = std::max(maxAdminId, id + 1);
-                        } else if (t == MemberType::Student) {
-                            maxStudentId = std::max(maxStudentId, id + 1);
-                        } else if (t == MemberType::Teacher) {
-                            maxTeacherId = std::max(maxTeacherId, id + 1);
+                            if (t == MemberType::Admin) {
+                                hasAdmin = true;
+                                maxAdminId = std::max(maxAdminId, id + 1);
+                            } else if (t == MemberType::Student) {
+                                maxStudentId = std::max(maxStudentId, id + 1);
+                            } else if (t == MemberType::Teacher) {
+                                maxTeacherId = std::max(maxTeacherId, id + 1);
+                            }
+                            maxMemId = std::max(maxMemId, id + 1);
+                            members.push_back(std::move(ptr));
                         }
-
-                        nextMemberId = std::max(nextMemberId, id + 1);
-                        members.push_back(std::move(ptr));
                     }
                 }
+            } catch (...) {
+                 std::cerr << "Warning: Failed to parse members.json. starting with empty member list.\n";
             }
         }
-
-        nextStudentId = maxStudentId;
-        nextTeacherId = maxTeacherId;
-        nextAdminId   = maxAdminId;
+        
+        // Update counters to be at least what we found (safety net)
+        nextStudentId = std::max(nextStudentId, maxStudentId);
+        nextTeacherId = std::max(nextTeacherId, maxTeacherId);
+        nextAdminId   = std::max(nextAdminId, maxAdminId);
+        nextMemberId  = std::max(nextMemberId, maxMemId);
 
         // Agar koi Admin nahi mila, to default admin bana do
         if (!hasAdmin) {
@@ -388,6 +478,20 @@ bool Library::isAdmin(int memberId) const {
 
 // Save to JSON files
 void Library::save() const {
+    // 1. Save Config
+    {
+        std::ofstream out(configFilePath);
+        if (out) {
+            json j;
+            j["nextBookId"] = nextBookId;
+            j["nextMemberId"] = nextMemberId;
+            j["nextStudentId"] = nextStudentId;
+            j["nextTeacherId"] = nextTeacherId;
+            j["nextAdminId"] = nextAdminId;
+            out << j.dump(4);
+        }
+    }
+
     {
         std::ofstream out(booksFilePath);
         if (!out) {
@@ -416,6 +520,7 @@ void Library::save() const {
 
 bool Library::addBook(const std::string& title,
                       const std::string& author,
+                      BookCategory category,
                       int adminId) {
     if (!isAdmin(adminId)) {
         std::cout << "Permission denied: only Admin can add books.\n";
@@ -423,7 +528,10 @@ bool Library::addBook(const std::string& title,
     }
 
     books.emplace_back(nextBookId++, title, author);
-    std::cout << "Book added successfully.\n";
+    books.back().setCategory(category);
+
+    std::cout << "Book added successfully in category: "
+              << categoryToString(category) << ".\n";
     return true;
 }
 
@@ -437,6 +545,7 @@ void Library::listBooks() const {
         std::cout << "ID: " << b.getId()
                   << " | Title: " << b.getTitle()
                   << " | Author: " << b.getAuthor()
+                  << " | Category: " << categoryToString(b.getCategory())
                   << " | ";
 
         if (b.available()) {
@@ -486,12 +595,6 @@ static int levenshtein(const std::string& a, const std::string& b) {
     return prev[m];
 }
 
-static std::string toLower(const std::string& s) {
-    std::string temp = s;
-    std::transform(temp.begin(), temp.end(), temp.begin(), ::tolower);
-    return temp;
-}
-
 std::vector<Book*> Library::searchBooksByTitle(const std::string& title) {
     std::vector<Book*> results;
     std::string key = toLower(title);
@@ -518,6 +621,16 @@ std::vector<Book*> Library::searchBooksByAuthor(const std::string& author) {
 
 Book* Library::searchBookById(int id) {
     return findBook(id);
+}
+
+std::vector<Book*> Library::filterBooksByCategory(BookCategory category) {
+    std::vector<Book*> results;
+    for (auto& b : books) {
+        if (b.getCategory() == category) {
+            results.push_back(&b);
+        }
+    }
+    return results;
 }
 
 std::vector<Book*> Library::suggestBooks(const std::string& query) {

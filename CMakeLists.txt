@@ -11,6 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_executable(ProjectLMS
     main.cpp
     entities.cpp
+    utils.cpp
 )
 
 # Include current directory for headers (library.h, json.hpp)

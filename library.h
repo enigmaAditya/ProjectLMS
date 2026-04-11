@@ -22,11 +22,24 @@ enum class MemberStatus {
     Blacklisted
 };
 
+enum class BookCategory {
+    Programming,
+    DSA,
+    Science,
+    Fiction,
+    NonFiction,
+    History,
+    Other
+};
+
 std::string memberTypeToString(MemberType type);
 MemberType memberTypeFromString(const std::string& s);
 
 std::string statusToString(MemberStatus status);
 MemberStatus statusFromString(const std::string& s);
+
+std::string categoryToString(BookCategory c);
+BookCategory categoryFromString(const std::string& s);
 
 // ---------------- BOOK CLASS ----------------
 
@@ -39,6 +52,7 @@ private:
     int loanDays;          // days allowed for current borrow (0 if not borrowed)
     std::string borrowDate; // YYYY-MM-DD, empty if not borrowed
     std::string dueDate;    // YYYY-MM-DD, empty if not borrowed
+    BookCategory category;
 
 public:
     Book();
@@ -52,12 +66,14 @@ public:
     int getLoanDays() const;
     std::string getBorrowDate() const;
     std::string getDueDate() const;
+    BookCategory getCategory() const;         // 🔹 NEW
 
     // setters
     void setAvailable(bool b);
     void setLoanDays(int days);
     void setBorrowDate(const std::string& d);
     void setDueDate(const std::string& d);
+    void setCategory(BookCategory c);         // 🔹 NEW
 
     // JSON
     friend void to_json(json& j, const Book& b);
@@ -134,6 +150,7 @@ private:
 
     std::string booksFilePath;
     std::string membersFilePath;
+    std::string configFilePath;
 
     int nextBookId;
 
@@ -146,13 +163,14 @@ private:
 
 public:
     Library(const std::string& booksFile,
-            const std::string& membersFile);
+            const std::string& membersFile,
+            const std::string& configFile);
 
     void load();
     void save() const;
 
     // Book operations
-    bool addBook(const std::string& title, const std::string& author, int adminId);
+    bool addBook(const std::string& title, const std::string& author, BookCategory category, int adminId);
     void listBooks() const;
     bool borrowBook(int bookId, int memberId);
     bool returnBook(int bookId, int memberId);
@@ -161,6 +179,9 @@ public:
     std::vector<Book*> searchBooksByTitle(const std::string& title);
     std::vector<Book*> searchBooksByAuthor(const std::string& author);
     Book* searchBookById(int id);
+
+    // ---- Book by Category ----
+    std::vector<Book*> filterBooksByCategory(BookCategory category);   // 🔹 NEW
 
     // ---- Book Suggestions (fuzzy search) ----
     std::vector<Book*> suggestBooks(const std::string& query);

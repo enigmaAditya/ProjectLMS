@@ -1,0 +1,12 @@
+[
+    {
+        "author": "Robert C. Martin",
+        "borrowDate": "",
+        "category": "Programming",
+        "dueDate": "",
+        "id": 1,
+        "isAvailable": true,
+        "loanDays": 0,
+        "title": "Clean Code"
+    }
+]

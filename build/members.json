@@ -1,0 +1,16 @@
+[
+    {
+        "borrowedBooks": [],
+        "id": 1000,
+        "name": "SuperAdmin",
+        "status": "Active",
+        "type": "Admin"
+    },
+    {
+        "borrowedBooks": [],
+        "id": 3000,
+        "name": "Aadarshni",
+        "status": "Active",
+        "type": "Teacher"
+    }
+]

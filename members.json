@@ -1,0 +1,9 @@
+[
+    {
+        "borrowedBooks": [],
+        "id": 1000,
+        "name": "SuperAdmin",
+        "status": "Active",
+        "type": "Admin"
+    }
+]
